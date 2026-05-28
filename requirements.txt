@@ -4,3 +4,9 @@ groq
 python-dotenv
 requests
 pydantic
+langchain
+langchain-community
+langchain-huggingface
+langchain-chroma
+chromadb
+sentence-transformers

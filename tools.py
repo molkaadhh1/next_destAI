@@ -1,6 +1,8 @@
 import os
 import requests
 import urllib.parse
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_chroma import Chroma
 
 HEADERS = {'User-Agent': 'NextDestAI/1.0 (academic project)'}
 
@@ -172,13 +174,40 @@ def suggest_activities(city: str) -> str:
 
 
 
+def search_knowledge_base(query: str) -> str:
+    """Search the internal travel agency knowledge base for policies, VIP programs, insurance, or special offers.
+    Args:
+        query: The user's specific question or keywords (e.g., 'refund policy', 'VIP benefits').
+    """
+    try:
+        db_dir = "./chroma_db"
+        if not os.path.exists(db_dir):
+            return "Knowledge base not yet initialized. The system admin needs to run the indexing script."
+            
+        embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+        vectorstore = Chroma(persist_directory=db_dir, embedding_function=embeddings)
+        retriever = vectorstore.as_retriever(search_kwargs={"k": 2})
+        
+        docs = retriever.invoke(query)
+        if not docs:
+            return "No relevant information found in the internal knowledge base."
+            
+        result = "Relevant information found in internal documents:\n"
+        for i, doc in enumerate(docs):
+            result += f"--- Document {i+1} ---\n{doc.page_content}\n"
+        return result
+    except Exception as e:
+        print(f"Error in search_knowledge_base: {e}")
+        return f"Failed to search the knowledge base: {str(e)}"
+
 # Dictionary to call the functions dynamically by string name
 tool_functions_map = {
     "search_destination": search_destination,
     "get_weather": get_weather,
     "search_flights": search_flights,
     "search_hotels": search_hotels,
-    "suggest_activities": suggest_activities
+    "suggest_activities": suggest_activities,
+    "search_knowledge_base": search_knowledge_base
 }
 
 # Groq/OpenAI requires explicit JSON schemas for tools
@@ -269,6 +298,23 @@ groq_tools = [
                     }
                 },
                 "required": ["city"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_knowledge_base",
+            "description": "Search the internal travel agency knowledge base for policies, VIP programs, insurance, or special offers.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The user's specific question or keywords (e.g., 'refund policy', 'VIP benefits')."
+                    }
+                },
+                "required": ["query"]
             }
         }
     }
